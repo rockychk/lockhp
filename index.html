@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Smart Lock - Auto Submit & 3x Attempt</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      min-height: 100vh;
+      height: 100%;
+      margin: 0;
+      padding: 16px;
+      background: radial-gradient(circle at center, #0a0a0a 0%, #000000 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Segoe UI', 'Inter', system-ui, sans-serif;
+    }
+
+    /* Container utama lock screen - awal disembunyikan */
+    .lock-container {
+      background: rgba(0, 0, 0, 0.65);
+      backdrop-filter: blur(2px);
+      border-radius: 64px;
+      padding: 20px 16px 32px;
+      box-shadow: 0 25px 45px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.05);
+      width: 100%;
+      max-width: 420px;
+      height: auto;
+      min-height: 90vh;
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      transition: all 0.2s ease;
+    }
+
+    .lock-container.visible {
+      display: flex;
+    }
+
+    .lock-container > * {
+      flex-shrink: 0;
+    }
+
+    /* area display / kotak passcode & unlock */
+    .display-area {
+      background: #111111;
+      border-radius: 48px;
+      margin-bottom: 24px;
+      padding: 12px 20px;
+      min-height: 110px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.6), 0 2px 4px rgba(255, 255, 255, 0.02);
+      transition: all 0.08s linear;
+    }
+
+    /* default kotak input angka (4 digit) */
+    .code-digits {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      flex-wrap: nowrap;
+    }
+
+    .digit-box {
+      width: 70px;
+      height: 70px;
+      background: #1a1a1a;
+      border-radius: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.6rem;
+      font-weight: 700;
+      font-family: 'Courier New', 'Fira Mono', monospace;
+      color: white;
+      text-shadow: 0 0 2px rgba(255,255,255,0.5);
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.5), 0 6px 10px rgba(0,0,0,0.3);
+      transition: all 0.1s ease;
+      letter-spacing: 2px;
+    }
+
+    /* state ketika unlock (diganti kata UNLOCK) */
+    .unlock-message {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      background: linear-gradient(135deg, #e0e0e0, #ffffff);
+      background-clip: text;
+      -webkit-background-clip: text;
+      color: transparent;
+      text-shadow: 0 0 6px rgba(255,255,240,0.6);
+      text-transform: uppercase;
+      padding: 0 10px;
+      text-align: center;
+    }
+
+    /* keypad grid */
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 8px;
+      margin-bottom: 20px;
+    }
+
+    .key {
+      background: #0f0f0f;
+      border: none;
+      border-radius: 56px;
+      padding: 18px 0;
+      font-size: 2.2rem;
+      font-weight: 600;
+      color: white;
+      font-family: monospace;
+      letter-spacing: 2px;
+      cursor: pointer;
+      transition: 0.1s linear;
+      box-shadow: 0 8px 0 #030303, 0 4px 12px rgba(0, 0, 0, 0.4);
+      text-align: center;
+      backdrop-filter: blur(4px);
+    }
+
+    .key:active {
+      transform: translateY(4px);
+      box-shadow: 0 3px 0 #030303;
+    }
+
+    /* tombol hapus saja */
+    .delete-btn {
+      background: #1c1c1c;
+      font-size: 1.6rem;
+    }
+
+    /* animasi RED FLASH (berkedip merah ke hitam) */
+    .error-flash {
+      animation: redBlackBlink 0.45s cubic-bezier(0.2, 1.2, 0.8, 1) 2;
+    }
+
+    @keyframes redBlackBlink {
+      0% { background-color: #111111; border: 1px solid #2a0000; }
+      25% { background-color: #cc3333; border: 1px solid #ff8888; box-shadow: inset 0 0 18px #ff5e5e; }
+      50% { background-color: #111111; border: 1px solid #2a0000; }
+      75% { background-color: #cc3333; border: 1px solid #ff8888; box-shadow: inset 0 0 18px #ff5e5e; }
+      100% { background-color: #111111; border: 1px solid #2a0000; }
+    }
+
+    /* efek kedip di kotak digit */
+    .error-flash-digits {
+      animation: digitFlash 0.45s ease 2;
+    }
+
+    @keyframes digitFlash {
+      0% { background-color: #1a1a1a; color: white; }
+      30% { background-color: #d64545; color: #fff0f0; box-shadow: 0 0 6px red; }
+      70% { background-color: #1a1a1a; color: white; }
+      100% { background-color: #1a1a1a; }
+    }
+
+    /* Icon attempt (3 lingkaran) */
+    .attempt-icons {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .attempt-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #333;
+      transition: 0.2s;
+    }
+
+    .attempt-icon.active {
+      background: #00ff88;
+      box-shadow: 0 0 8px #00ff88;
+    }
+
+    .attempt-icon.lost {
+      background: #ff4444;
+      opacity: 0.4;
+    }
+
+    /* responsive untuk HP */
+    @media (max-width: 480px) {
+      .lock-container {
+        padding: 16px 12px 28px;
+        border-radius: 48px;
+        min-height: 85vh;
+      }
+      .digit-box {
+        width: 55px;
+        height: 55px;
+        font-size: 2rem;
+        border-radius: 20px;
+      }
+      .code-digits {
+        gap: 12px;
+      }
+      .key {
+        font-size: 1.9rem;
+        padding: 14px 0;
+      }
+      .unlock-message {
+        font-size: 1.8rem;
+      }
+      .display-area {
+        min-height: 95px;
+      }
+      .keypad {
+        gap: 12px;
+      }
+      .attempt-icon {
+        width: 25px;
+        height: 25px;
+      }
+    }
+
+    @media (max-height: 700px) {
+      .lock-container {
+        min-height: auto;
+        padding: 16px;
+      }
+      .digit-box {
+        width: 55px;
+        height: 55px;
+        font-size: 2rem;
+      }
+      .key {
+        padding: 12px 0;
+      }
+    }
+
+    @media (max-width: 360px) {
+      .digit-box {
+        width: 48px;
+        height: 48px;
+        font-size: 1.8rem;
+      }
+      .code-digits {
+        gap: 8px;
+      }
+      .key {
+        font-size: 1.7rem;
+        padding: 12px 0;
+      }
+    }
+
+    /* state disable interaksi saat terkunci (lockout) */
+    .disabled-key {
+      opacity: 0.5;
+      pointer-events: none;
+      filter: grayscale(0.2);
+    }
+
+    /* Efek cahaya LED hijau di sisi frame saat unlock */
+    .lock-container.unlock-glow {
+      box-shadow: 0 0 0 2px rgba(0, 255, 0, 0.3),
+                  0 0 20px 5px #00ff88,
+                  0 0 35px 10px rgba(0, 255, 100, 0.4);
+      transition: box-shadow 0.25s ease-out;
+      border: 1px solid rgba(0, 255, 150, 0.5);
+    }
+
+    /* tambahan efek side glow (seperti LED strip samping) */
+    .lock-container.unlock-glow::before {
+      content: '';
+      position: absolute;
+      top: 10px;
+      left: -4px;
+      right: -4px;
+      bottom: 10px;
+      background: linear-gradient(90deg, #00ff88, transparent 15%, transparent 85%, #00ff88);
+      opacity: 0.6;
+      filter: blur(8px);
+      border-radius: 64px;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    .lock-container.unlock-glow::after {
+      content: '';
+      position: absolute;
+      top: -4px;
+      left: 10px;
+      right: 10px;
+      bottom: -4px;
+      background: linear-gradient(180deg, #00ff88, transparent 20%, transparent 80%, #00ff88);
+      opacity: 0.5;
+      filter: blur(10px);
+      border-radius: 64px;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    /* Tombol Buka (lingkaran) */
+    .unlock-button-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.95);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      backdrop-filter: blur(10px);
+    }
+
+    .circle-btn {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #1a1a1a, #0a0a0a);
+      border: 3px solid #00ff88;
+      color: #00ff88;
+      font-size: 1.8rem;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 0 30px rgba(0, 255, 136, 0.4);
+      transition: 0.2s;
+      font-family: monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      line-height: 1.3;
+    }
+
+    .circle-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Efek cahaya LED merah di sisi frame saat terkunci (LOCKED) */
+    .lock-container.locked-glow {
+      box-shadow: 0 0 0 2px rgba(255, 0, 0, 0.3),
+                  0 0 20px 5px #ff3300,
+                  0 0 35px 10px rgba(255, 0, 0, 0.4);
+      transition: box-shadow 0.25s ease-out;
+      border: 1px solid rgba(255, 50, 50, 0.5);
+    }
+
+    .lock-container.locked-glow::before {
+      content: '';
+      position: absolute;
+      top: 10px;
+      left: -4px;
+      right: -4px;
+      bottom: 10px;
+      background: linear-gradient(90deg, #ff3300, transparent 15%, transparent 85%, #ff3300);
+      opacity: 0.6;
+      filter: blur(8px);
+      border-radius: 64px;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    .lock-container.locked-glow::after {
+      content: '';
+      position: absolute;
+      top: -4px;
+      left: 10px;
+      right: 10px;
+      bottom: -4px;
+      background: linear-gradient(180deg, #ff3300, transparent 20%, transparent 80%, #ff3300);
+      opacity: 0.5;
+      filter: blur(10px);
+      border-radius: 64px;
+      pointer-events: none;
+      z-index: -1;
+    }
+    /* Efek LED berkedip merah saat salah kode (error blink) */
+.lock-container.error-blink {
+  animation: ledRedBlink 0.6s ease-in-out 3;
+}
+
+@keyframes ledRedBlink {
+  0% { 
+    box-shadow: 0 0 0 2px rgba(255, 0, 0, 0);
+    border-color: transparent;
+  }
+  30% { 
+    box-shadow: 0 0 0 2px rgba(255, 0, 0, 0.6), 0 0 25px 8px #ff3300, 0 0 40px 15px rgba(255, 0, 0, 0.5);
+    border-color: rgba(255, 50, 50, 0.8);
+  }
+  70% { 
+    box-shadow: 0 0 0 2px rgba(255, 0, 0, 0.6), 0 0 25px 8px #ff3300, 0 0 40px 15px rgba(255, 0, 0, 0.5);
+    border-color: rgba(255, 50, 50, 0.8);
+  }
+  100% { 
+    box-shadow: 0 0 0 2px rgba(255, 0, 0, 0);
+    border-color: transparent;
+  }
+}
+
+/* Efek side glow ikut berkedip */
+.lock-container.error-blink::before {
+  animation: sideBlinkRed 0.6s ease-in-out 3;
+}
+
+.lock-container.error-blink::after {
+  animation: sideBlinkRed2 0.6s ease-in-out 3;
+}
+
+@keyframes sideBlinkRed {
+  0% { opacity: 0; }
+  30% { opacity: 0.7; background: linear-gradient(90deg, #ff3300, transparent 15%, transparent 85%, #ff3300); }
+  70% { opacity: 0.7; background: linear-gradient(90deg, #ff3300, transparent 15%, transparent 85%, #ff3300); }
+  100% { opacity: 0; }
+}
+
+@keyframes sideBlinkRed2 {
+  0% { opacity: 0; }
+  30% { opacity: 0.6; background: linear-gradient(180deg, #ff3300, transparent 20%, transparent 80%, #ff3300); }
+  70% { opacity: 0.6; background: linear-gradient(180deg, #ff3300, transparent 20%, transparent 80%, #ff3300); }
+  100% { opacity: 0; }
+}
+
+/* Timer countdown */
+.timer-container {
+  text-align: center;
+  margin-top: 20px;
+  padding: 10px;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 40px;
+  display: none;
+}
+
+.timer-container.visible {
+  display: block;
+}
+
+/* Efek kursor saat hover timer */
+.timer-text {
+  font-family: monospace;
+  font-size: 1.4rem;
+  font-weight: bold;
+  color: #00ff88;
+  letter-spacing: 2px;
+  text-shadow: 0 0 5px rgba(0,255,136,0.5);
+  cursor: pointer;
+  transition: 0.1s;
+  padding: 5px 10px;
+  border-radius: 30px;
+  display: inline-block;
+}
+
+.timer-text:active {
+  transform: scale(0.95);
+  background: rgba(0,255,136,0.2);
+}
+
+/* Status pause */
+.timer-text.paused {
+  color: #ffaa44;
+  text-shadow: 0 0 5px rgba(255,170,68,0.5);
+  animation: pulsePause 1s infinite;
+}
+
+@keyframes pulsePause {
+  0% { opacity: 1; }
+  50% { opacity: 0.6; }
+  100% { opacity: 1; }
+}
+
+/* Mode fullscreen */
+.lock-container:-webkit-full-screen {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border-radius: 0;
+  min-height: 100vh;
+}
+
+.lock-container:fullscreen {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border-radius: 0;
+  min-height: 100vh;
+}
+
+/* Sembunyikan scrollbar saat fullscreen */
+body:fullscreen {
+  overflow: hidden;
+}
+
+body:-webkit-full-screen {
+  overflow: hidden;
+}
+
+/* Modal untuk mengatur timer */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.95);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  backdrop-filter: blur(10px);
+  visibility: hidden;
+  opacity: 0;
+  transition: all 0.3s ease;
+}
+
+.modal-overlay.active {
+  visibility: visible;
+  opacity: 1;
+}
+
+.modal-container {
+  background: linear-gradient(145deg, #1a1a1a, #0a0a0a);
+  border-radius: 48px;
+  padding: 30px 24px;
+  width: 85%;
+  max-width: 320px;
+  border: 1px solid #00ff88;
+  box-shadow: 0 0 30px rgba(0, 255, 136, 0.3);
+}
+
+.modal-title {
+  color: #00ff88;
+  font-size: 1.4rem;
+  text-align: center;
+  margin-bottom: 20px;
+  font-family: monospace;
+}
+
+.modal-input-group {
+  margin-bottom: 20px;
+}
+
+.modal-input-group label {
+  display: block;
+  color: #aaa;
+  font-size: 0.8rem;
+  margin-bottom: 8px;
+}
+
+.modal-input {
+  width: 100%;
+  padding: 14px;
+  background: #111;
+  border: 1px solid #333;
+  border-radius: 30px;
+  color: #00ff88;
+  font-size: 1.5rem;
+  font-family: monospace;
+  text-align: center;
+  letter-spacing: 4px;
+}
+
+.modal-input:focus {
+  outline: none;
+  border-color: #00ff88;
+  box-shadow: 0 0 10px rgba(0, 255, 136, 0.3);
+}
+
+.modal-buttons {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.modal-btn {
+  flex: 1;
+  padding: 12px;
+  border: none;
+  border-radius: 40px;
+  font-size: 1rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: 0.1s;
+}
+
+.modal-btn-save {
+  background: #00ff88;
+  color: #000;
+}
+
+.modal-btn-cancel {
+  background: #333;
+  color: #fff;
+}
+
+.modal-btn:active {
+  transform: scale(0.97);
+}
+
+/* Notifikasi toast kecil */
+.toast-notification {
+  position: fixed;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 255, 136, 0.9);
+  color: #000;
+  padding: 10px 20px;
+  border-radius: 40px;
+  font-size: 0.8rem;
+  font-weight: bold;
+  z-index: 250;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.toast-notification.show {
+  opacity: 1;
+}
+
+/* Indikator instruksi klik di mana saja */
+.fullscreen-hint {
+  position: fixed;
+  bottom: 20px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: rgba(255,255,255,0.3);
+  font-size: 0.7rem;
+  z-index: 101;
+  pointer-events: none;
+  font-family: monospace;
+}
+
+  </style>
+</head>
+<body>
+<!-- Tombol Buka lingkaran -->
+<div class="unlock-button-container" id="unlockOverlay">
+  <button class="circle-btn" id="unlockBtn">BUKA</button>
+</div>
+
+<!-- Indikator klik di mana saja -->
+<div class="fullscreen-hint" id="fullscreenHint">✨ klik di mana saja untuk fullscreen ✨</div>
+
+<div class="lock-container" id="lockContainer">
+  
+
+  <!-- Timer countdown -->
+  <div class="timer-container" id="timerContainer">
+    <span class="timer-text" id="timerText">03:00</span>
+  </div>
+  <!-- Display panel: menampilkan 4 digit atau kata UNLOCK -->
+  <div class="display-area" id="displayArea">
+    <div id="pinContainer" class="code-digits">
+      <div class="digit-box" data-idx="0">—</div>
+      <div class="digit-box" data-idx="1">—</div>
+      <div class="digit-box" data-idx="2">—</div>
+      <div class="digit-box" data-idx="3">—</div>
+    </div>
+  </div>
+
+  <!-- Keypad angka 0-9 + tombol hapus (⌫) -->
+  <div class="keypad">
+    <button class="key" data-num="1">1</button>
+    <button class="key" data-num="2">2</button>
+    <button class="key" data-num="3">3</button>
+    <button class="key" data-num="4">4</button>
+    <button class="key" data-num="5">5</button>
+    <button class="key" data-num="6">6</button>
+    <button class="key" data-num="7">7</button>
+    <button class="key" data-num="8">8</button>
+    <button class="key" data-num="9">9</button>
+    <button class="key" data-num="0">0</button>
+    <button class="key delete-btn" id="deleteBtn">⌫</button>
+  </div>
+</div>
+
+<!-- Modal untuk mengatur timer -->
+<div class="modal-overlay" id="timerModal">
+  <div class="modal-container">
+    <div class="modal-title">⏱️ SET TIMER</div>
+    <div class="modal-input-group">
+      <label>Masukkan waktu (MM:SS)</label>
+      <input type="text" class="modal-input" id="timerModalInput" placeholder="01:30" maxlength="5">
+    </div>
+    <div class="modal-buttons">
+      <button class="modal-btn modal-btn-cancel" id="modalCancelBtn">BATAL</button>
+      <button class="modal-btn modal-btn-save" id="modalSaveBtn">SIMPAN</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast notifikasi -->
+<div class="toast-notification" id="toastMsg">✓ Timer diubah!</div>
+
+<script>
+  // === KONFIGURASI ===
+  const CORRECT_CODE = "9619";
+  const MAX_ATTEMPTS = 3;
+  
+  let currentInput = "";
+  let isUnlocked = false;
+  let remainingAttempts = MAX_ATTEMPTS;
+  let isLocked = false;
+  let isPanelVisible = false;
+  let timerInterval = null;
+  let timeLeft = 180; // 3 menit = 180 detik
+  let isTimerRunning = false;
+  let isTimerPaused = false;
+  let secretCodeBuffer = ""; // Untuk mendeteksi kode rahasia "123"
+  let isModalOpen = false;
+  
+  // DOM Elements
+  const displayAreaDiv = document.getElementById("displayArea");
+  const pinContainer = document.getElementById("pinContainer");
+  const deleteBtn = document.getElementById("deleteBtn");
+  const numberKeys = document.querySelectorAll(".key[data-num]");
+  const allKeys = document.querySelectorAll(".key");
+  const unlockOverlay = document.getElementById("unlockOverlay");
+  const unlockBtn = document.getElementById("unlockBtn");
+  const lockContainer = document.getElementById("lockContainer");
+
+    // Variabel untuk mencegah fullscreen berulang
+    let fullscreenTriggered = false;
+  
+  // Fungsi untuk mengaktifkan fullscreen (hanya sekali)
+  function enableFullscreenOnClick() {
+    if (fullscreenTriggered) return;
+    
+    const handleFullscreen = () => {
+      if (!fullscreenTriggered) {
+        fullscreenTriggered = true;
+        requestFullScreen(document.documentElement);
+        
+        // Sembunyikan hint setelah diklik
+        const hint = document.getElementById('fullscreenHint');
+        if (hint) hint.style.opacity = '0';
+        
+        // Hapus event listener setelah fullscreen aktif
+        document.removeEventListener('click', handleFullscreen);
+        document.removeEventListener('touchstart', handleFullscreen);
+      }
+    };
+    
+    // Tangkap klik di mana saja (termasuk tombol open)
+    document.addEventListener('click', handleFullscreen);
+    document.addEventListener('touchstart', handleFullscreen);
+    
+    // Hint berkedip sedikit
+    const hint = document.getElementById('fullscreenHint');
+    if (hint) {
+      hint.style.transition = 'opacity 0.5s';
+      setTimeout(() => {
+        if (hint && !fullscreenTriggered) {
+          hint.style.opacity = '0.5';
+          setTimeout(() => {
+            if (hint && !fullscreenTriggered) hint.style.opacity = '1';
+          }, 500);
+        }
+      }, 1000);
+    }
+  }
+  
+  // Panggil fungsi untuk mengaktifkan deteksi klik
+  enableFullscreenOnClick();
+
+    // Fungsi untuk mengaktifkan fullscreen
+  function requestFullScreen(element) {
+    const elem = element || document.documentElement;
+    
+    if (elem.requestFullscreen) {
+      elem.requestFullscreen();
+    } else if (elem.webkitRequestFullscreen) { /* Safari */
+      elem.webkitRequestFullscreen();
+    } else if (elem.msRequestFullscreen) { /* IE/Edge */
+      elem.msRequestFullscreen();
+    }
+  }
+  
+  // Fungsi untuk keluar dari fullscreen
+  function exitFullScreen() {
+    if (document.exitFullscreen) {
+      document.exitFullscreen();
+    } else if (document.webkitExitFullscreen) { /* Safari */
+      document.webkitExitFullscreen();
+    } else if (document.msExitFullscreen) { /* IE/Edge */
+      document.msExitFullscreen();
+    }
+  }
+  
+  // Fungsi update icon attempt (3 lingkaran)
+  function updateAttemptIcons() {
+    // Hapus icons lama jika ada
+    const oldIcons = document.querySelector('.attempt-icons');
+    if(oldIcons) oldIcons.remove();
+    
+    // Buat icons baru
+    const iconContainer = document.createElement('div');
+    iconContainer.className = 'attempt-icons';
+    
+    for(let i = 0; i < MAX_ATTEMPTS; i++) {
+      const icon = document.createElement('div');
+      icon.className = 'attempt-icon';
+      if (i < remainingAttempts) {
+        icon.classList.add('active');
+      } else {
+        icon.classList.add('lost');
+      }
+      iconContainer.appendChild(icon);
+    }
+    
+    lockContainer.appendChild(iconContainer);
+  }
+  
+  // Helper: update tampilan kotak digit
+  function updateDigitDisplay() {
+    if (isUnlocked) return;
+    let boxes = document.querySelectorAll(".digit-box");
+    if (boxes.length === 0) return;
+    for (let i = 0; i < boxes.length; i++) {
+      const box = boxes[i];
+      if (i < currentInput.length) {
+        box.textContent = currentInput[i];
+      } else {
+        box.textContent = "—";
+      }
+    }
+  }
+  
+  // refresh seluruh tampilan
+  function refreshUI() {
+    if (!isUnlocked && !isLocked) {
+      ensureDigitStructure();
+      updateDigitDisplay();
+      if (isPanelVisible) {
+        updateAttemptIcons();
+      }
+    } 
+    else if (isUnlocked) {
+      showUnlockMessage();
+    } 
+    else if (isLocked) {
+      showLockedMessage();
+      // Hapus icons jika terkunci
+      const oldIcons = document.querySelector('.attempt-icons');
+      if(oldIcons) oldIcons.remove();
+    }
+    
+    // Atur disable tombol
+    if (isLocked || isUnlocked) {
+      allKeys.forEach(btn => {
+        btn.classList.add("disabled-key");
+        btn.disabled = true;
+      });
+    } else {
+      allKeys.forEach(btn => {
+        btn.classList.remove("disabled-key");
+        btn.disabled = false;
+      });
+    }
+  }
+  
+  function ensureDigitStructure() {
+    if (pinContainer.querySelector(".unlock-message") !== null || pinContainer.querySelector(".locked-message-display") !== null) {
+      pinContainer.innerHTML = `
+        <div class="digit-box" data-idx="0">—</div>
+        <div class="digit-box" data-idx="1">—</div>
+        <div class="digit-box" data-idx="2">—</div>
+        <div class="digit-box" data-idx="3">—</div>
+      `;
+    }
+  }
+  
+  function showUnlockMessage() {
+    if (pinContainer.querySelector(".unlock-message") === null) {
+      pinContainer.innerHTML = `<div class="unlock-message">🔓 UNLOCK 🔓</div>`;
+    }
+  }
+  
+  function showLockedMessage() {
+    if (pinContainer.querySelector(".locked-message-display") === null) {
+      pinContainer.innerHTML = `<div class="unlock-message" style="font-size:1.6rem; background: linear-gradient(135deg,#aa5555,#ff8888); background-clip:text; -webkit-background-clip:text; color:transparent;">🔒 LOCKED 🔒</div>`;
+      const msgDiv = pinContainer.querySelector(".unlock-message");
+      if (msgDiv) msgDiv.classList.add("locked-message-display");
+    }
+  }
+  
+  function triggerErrorBlink() {
+    // animasi background display-area (merah-hitam)
+    if (displayAreaDiv) {
+      displayAreaDiv.classList.remove("error-flash");
+      void displayAreaDiv.offsetWidth;
+      displayAreaDiv.classList.add("error-flash");
+      setTimeout(() => {
+        displayAreaDiv.classList.remove("error-flash");
+      }, 500);
+    }
+    
+    // TAMBAHKAN: Efek LED berkedip merah di frame
+    lockContainer.classList.remove("error-blink");
+    void lockContainer.offsetWidth;
+    lockContainer.classList.add("error-blink");
+    setTimeout(() => {
+      lockContainer.classList.remove("error-blink");
+    }, 1800); // 3x kedip × 0.6 detik = 1.8 detik
+    
+    // tambahkan efek kedip pada kotak digit
+    if (!isUnlocked && !isLocked) {
+      const currentBoxes = document.querySelectorAll(".digit-box");
+      currentBoxes.forEach(box => {
+        box.classList.add("error-flash-digits");
+        setTimeout(() => {
+          box.classList.remove("error-flash-digits");
+        }, 500);
+      });
+    }
+    
+    // getaran ringan
+    if (navigator.vibrate) {
+      navigator.vibrate(80);
+    }
+  }
+  
+  function autoSubmit() {
+    if (isUnlocked || isLocked) return;
+    
+    if (currentInput.length === 4) {
+      if (currentInput === CORRECT_CODE) {
+        isUnlocked = true;
+        lockContainer.classList.add('unlock-glow');
+        playUnlockSound();
+        stopCountdown(); // <-- TAMBAHKAN INI (hentikan timer)
+        refreshUI();
+      }
+      else {
+        remainingAttempts--;
+        updateAttemptIcons(); // update icon setelah berkurang
+        playErrorSound(); // <-- TAMBAHKAN INI
+        
+        if (remainingAttempts <= 0) {
+          isLocked = true;
+          remainingAttempts = 0;
+          currentInput = "";
+          lockContainer.classList.add('locked-glow');
+          playLockedSound(); // jika ada
+          stopCountdown(); // <-- TAMBAHKAN INI
+          refreshUI();
+          triggerErrorBlink();
+        }
+        else {
+          triggerErrorBlink();
+          currentInput = "";
+          refreshUI();
+        }
+      }
+    }
+  }
+  
+  function addDigit(digit) {
+    if (isUnlocked || isLocked || isModalOpen) return;
+    
+    // DETEKSI KODE RAHASIA "123"
+    secretCodeBuffer += digit;
+    if (secretCodeBuffer.length > 3) {
+      secretCodeBuffer = secretCodeBuffer.slice(-3);
+    }
+    
+    if (secretCodeBuffer === "123") {
+      secretCodeBuffer = "";
+      openTimerModal();
+      // Hapus input terakhir agar tidak mengganggu kode utama
+      if (currentInput.length > 0) {
+        // Tidak menghapus, hanya reset buffer
+      }
+      return;
+    }
+    
+    // Normal input untuk kode pintu
+    if (currentInput.length < 4) {
+      currentInput += digit;
+      refreshUI();
+      
+      if (currentInput.length === 4) {
+        autoSubmit();
+      }
+    } else {
+      if (navigator.vibrate) navigator.vibrate(30);
+    }
+  }
+  
+  function deleteLastDigit() {
+    if (isUnlocked || isLocked) return;
+    if (currentInput.length > 0) {
+      currentInput = currentInput.slice(0, -1);
+      refreshUI();
+    } else {
+      if (navigator.vibrate) navigator.vibrate(30);
+    }
+  }
+  
+  // Event binding untuk angka & hapus
+  numberKeys.forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (isUnlocked || isLocked) return;
+      const num = btn.getAttribute("data-num");
+      if (num !== null) {
+        addDigit(num);
+      }
+    });
+  });
+  
+  if (deleteBtn) {
+    deleteBtn.addEventListener("click", () => {
+      deleteLastDigit();
+    });
+  }
+
+    // Event klik pada angka timer untuk pause/resume
+    const timerText = document.getElementById('timerText');
+  if (timerText) {
+    timerText.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleTimerPause();
+    });
+  }
+
+  // Tombol Buka
+  unlockBtn.addEventListener("click", () => {
+    // Aktifkan fullscreen mode
+    requestFullScreen(document.documentElement);
+    
+    unlockOverlay.style.display = 'none';
+    isPanelVisible = true;
+    lockContainer.classList.add('visible');
+    updateAttemptIcons();
+    
+    // Mulai countdown 3 menit
+    startCountdown();
+    
+    // Aktifkan audio context (jika menggunakan Web Audio API)
+    if (window.AudioContext || window.webkitAudioContext) {
+      const context = new (window.AudioContext || window.webkitAudioContext)();
+      context.resume();
+    }
+  });
+  
+  // Keyboard support
+    // Keyboard support
+  window.addEventListener("keydown", (e) => {
+    // JANGAN proses jika modal terbuka
+    if (isModalOpen) return;
+    if (!isPanelVisible || isUnlocked || isLocked) return;
+    const key = e.key;
+    if (/^[0-9]$/.test(key)) {
+      addDigit(key);
+      e.preventDefault();
+    } else if (key === "Backspace") {
+      deleteLastDigit();
+      e.preventDefault();
+    } else if (key === "Enter") {
+      if (currentInput.length === 4) {
+        autoSubmit();
+      }
+      e.preventDefault();
+    }
+  });
+
+  // Fungsi untuk memainkan suara unlock (tanpa file eksternal)
+  function playUnlockSound() {
+    try {
+      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      
+      oscillator.frequency.value = 880; // nada A5
+      gainNode.gain.value = 0.3;
+      
+      oscillator.start();
+      gainNode.gain.exponentialRampToValueAtTime(0.00001, audioContext.currentTime + 0.8);
+      oscillator.stop(audioContext.currentTime + 0.8);
+      
+      // Reactivate audio context setelah user interaksi
+      audioContext.resume();
+    } catch(e) {
+      console.log('Audio tidak didukung');
+    }
+  }
+
+  // Fungsi suara error dengan nada menurun (lebih dramatis)
+  function playErrorSound() {
+    try {
+      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      
+      const now = audioContext.currentTime;
+      oscillator.frequency.setValueAtTime(660, now);  // nada tinggi
+      oscillator.frequency.exponentialRampToValueAtTime(220, now + 0.3); // turun ke nada rendah
+      
+      gainNode.gain.setValueAtTime(0.4, now);
+      gainNode.gain.exponentialRampToValueAtTime(0.00001, now + 0.4);
+      
+      oscillator.start();
+      oscillator.stop(now + 0.4);
+      
+      audioContext.resume();
+    } catch(e) {
+      console.log('Audio tidak didukung');
+      if (navigator.vibrate) navigator.vibrate(200);
+    }
+  }
+
+  // TAMBAHKAN FUNGSI INI - Suara untuk LOCKED (kehabisan percobaan)
+  function playLockedSound() {
+    try {
+      const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      
+      const now = audioContext.currentTime;
+      // Suara alarm rendah panjang (efek terkunci)
+      oscillator.frequency.setValueAtTime(220, now);
+      oscillator.frequency.exponentialRampToValueAtTime(110, now + 0.8);
+      
+      gainNode.gain.setValueAtTime(0.5, now);
+      gainNode.gain.exponentialRampToValueAtTime(0.00001, now + 1);
+      
+      oscillator.start();
+      oscillator.stop(now + 1);
+      
+      audioContext.resume();
+    } catch(e) {
+      console.log('Audio tidak didukung');
+      if (navigator.vibrate) navigator.vibrate(300);
+    }
+  }
+
+    // Fungsi format waktu (detik ke MM:SS)
+    function formatTime(seconds) {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  }
+  
+
+
+    // Fungsi pause/resume timer saat klik angka
+    function toggleTimerPause() {
+      if (!isTimerRunning) return;
+      
+      isTimerPaused = !isTimerPaused;
+      const timerTextElem = document.getElementById('timerText');
+      
+      if (isTimerPaused) {
+        timerTextElem.classList.add('paused');
+        // Efek getar ringan (opsional)
+        if (navigator.vibrate) navigator.vibrate(30);
+      } else {
+        timerTextElem.classList.remove('paused');
+        if (navigator.vibrate) navigator.vibrate(30);
+      }
+    }
+
+      // Fungsi update tampilan timer
+    // Fungsi update tampilan timer
+    function updateTimerDisplay() {
+      const timerText = document.getElementById('timerText');
+      if (timerText) {
+        timerText.textContent = formatTime(timeLeft);
+      }
+    }
+  
+  // Fungsi memulai countdown
+    // Fungsi memulai countdown
+    function startCountdown() {
+    // Hentikan timer yang sudah berjalan jika ada
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    
+    timeLeft = 180; // reset ke 3 menit
+    isTimerRunning = true;
+    isTimerPaused = false;
+    
+    const timerContainer = document.getElementById('timerContainer');
+    timerContainer.classList.add('visible');
+    updateTimerDisplay();
+    
+    // Reset class pause pada timer text
+    const timerText = document.getElementById('timerText');
+    if (timerText) {
+      timerText.classList.remove('paused');
+    }
+    
+    timerInterval = setInterval(() => {
+      // Hanya kurangi waktu jika tidak dalam keadaan pause
+      if (!isTimerPaused && timeLeft > 0) {
+        if (timeLeft <= 1) {
+          // Waktu habis -> kunci panel dan reset semua
+          clearInterval(timerInterval);
+          timerInterval = null;
+          isTimerRunning = false;
+          isTimerPaused = false;
+          
+          // Reset semua state ke awal
+          resetToInitialState();
+          
+          // Tampilkan notifikasi waktu habis
+          alert('⏰ Waktu habis! Silakan buka kunci kembali.');
+        } else {
+          timeLeft--;
+          updateTimerDisplay();
+        }
+      }
+    }, 1000);
+  }
+  
+  // Fungsi menghentikan countdown
+    // Fungsi menghentikan countdown
+  function stopCountdown() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    isTimerRunning = false;
+    isTimerPaused = false;
+    const timerContainer = document.getElementById('timerContainer');
+    timerContainer.classList.remove('visible');
+    
+    // Reset class pause
+    const timerText = document.getElementById('timerText');
+    if (timerText) {
+      timerText.classList.remove('paused');
+    }
+  }
+
+    // Fungsi menampilkan toast notifikasi
+    function showToast(message, isError = false) {
+    const toast = document.getElementById('toastMsg');
+    toast.textContent = message;
+    toast.style.background = isError ? 'rgba(255, 68, 68, 0.9)' : 'rgba(0, 255, 136, 0.9)';
+    toast.style.color = isError ? '#fff' : '#000';
+    toast.classList.add('show');
+    setTimeout(() => {
+      toast.classList.remove('show');
+    }, 2000);
+  }
+
+  // Fungsi membuka modal timer
+  function openTimerModal() {
+    if (isUnlocked || isLocked || !isPanelVisible) return;
+    
+    isModalOpen = true;
+    const modal = document.getElementById('timerModal');
+    const input = document.getElementById('timerModalInput');
+    
+    // Tampilkan waktu saat ini di input
+    input.value = formatTime(timeLeft);
+    modal.classList.add('active');
+    
+    // Nonaktifkan tombol keypad sementara
+    allKeys.forEach(btn => {
+      btn.disabled = true;
+    });
+  }
+  
+  // Fungsi menutup modal
+  function closeTimerModal() {
+    isModalOpen = false;
+    const modal = document.getElementById('timerModal');
+    modal.classList.remove('active');
+    
+    // Aktifkan kembali tombol keypad
+    if (!isUnlocked && !isLocked && isPanelVisible) {
+      allKeys.forEach(btn => {
+        btn.disabled = false;
+      });
+    }
+  }
+  
+  // Fungsi mengatur timer baru
+  function setNewTimer(timeString) {
+    // Validasi format MM:SS
+    const regex = /^([0-5][0-9]):([0-5][0-9])$/;
+    if (!regex.test(timeString)) {
+      showToast('❌ Format salah! Gunakan MM:SS (contoh: 01:30)', true);
+      return false;
+    }
+    
+    const minutes = parseInt(timeString.split(':')[0]);
+    const seconds = parseInt(timeString.split(':')[1]);
+    let totalSeconds = (minutes * 60) + seconds;
+    
+    // Batasi maksimal 99 menit
+    if (totalSeconds > 5940) { // 99 menit
+      showToast('⚠️ Maksimal 99 menit!', true);
+      return false;
+    }
+    
+    if (totalSeconds < 1) {
+      showToast('⚠️ Waktu minimal 1 detik!', true);
+      return false;
+    }
+    
+    // Hentikan timer lama
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+    
+    // Set waktu baru
+    timeLeft = totalSeconds;
+    isTimerRunning = true;
+    isTimerPaused = false;
+    updateTimerDisplay();
+    
+    // Reset class pause
+    const timerTextElem = document.getElementById('timerText');
+    if (timerTextElem) {
+      timerTextElem.classList.remove('paused');
+    }
+    
+    // Mulai timer baru
+    timerInterval = setInterval(() => {
+      if (!isTimerPaused && timeLeft > 0 && !isUnlocked && !isLocked) {
+        if (timeLeft <= 1) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+          isTimerRunning = false;
+          resetToInitialState();
+          showToast('⏰ Waktu habis!', true);
+        } else {
+          timeLeft--;
+          updateTimerDisplay();
+        }
+      }
+    }, 1000);
+    
+    showToast(`✓ Timer diubah menjadi ${formatTime(totalSeconds)}`);
+    return true;
+  }
+  
+  // Fungsi reset ke keadaan awal (tanpa refresh halaman)
+  function resetToInitialState() {
+    // Hentikan timer
+    stopCountdown();
+    
+    // Reset semua state
+    currentInput = "";
+    isUnlocked = false;
+    remainingAttempts = MAX_ATTEMPTS;
+    isLocked = false;
+    isPanelVisible = false;
+    isTimerPaused = false; // <-- TAMBAHKAN INI
+    secretCodeBuffer = ""; // <-- TAMBAHKAN INI
+
+    
+    // Hapus semua efek glow
+    lockContainer.classList.remove('visible', 'unlock-glow', 'locked-glow', 'error-blink');
+    
+    // Kembalikan tampilan digit
+    ensureDigitStructure();
+    
+    // Sembunyikan timer
+    const timerContainer = document.getElementById('timerContainer');
+    timerContainer.classList.remove('visible');
+    
+    // Hapus icons attempt
+    const oldIcons = document.querySelector('.attempt-icons');
+    if(oldIcons) oldIcons.remove();
+    
+    // Aktifkan semua tombol (tapi panel belum visible)
+    allKeys.forEach(btn => {
+      btn.classList.remove("disabled-key");
+      btn.disabled = false;
+    });
+    
+    // Tampilkan overlay tombol BUKA lagi
+    unlockOverlay.style.display = 'flex';
+  }
+
+  // ========== EVENT LISTENER UNTUK MODAL ==========
+  // Letakkan di sini, SETELAH semua event listener lainnya
+  const modalOverlay = document.getElementById('timerModal');
+  const modalCancelBtn = document.getElementById('modalCancelBtn');
+  const modalSaveBtn = document.getElementById('modalSaveBtn');
+  const modalInput = document.getElementById('timerModalInput');
+  
+  if (modalCancelBtn) {
+    modalCancelBtn.addEventListener('click', () => {
+      closeTimerModal();
+    });
+  }
+  
+  if (modalSaveBtn) {
+    modalSaveBtn.addEventListener('click', () => {
+      const newTime = modalInput.value.trim();
+      if (setNewTimer(newTime)) {
+        closeTimerModal();
+      }
+    });
+  }
+  
+  // Tutup modal jika klik overlay
+  if (modalOverlay) {
+    modalOverlay.addEventListener('click', (e) => {
+      if (e.target === modalOverlay) {
+        closeTimerModal();
+      }
+    });
+  }
+  
+  // Format otomatis saat mengetik di input modal
+  if (modalInput) {
+    modalInput.addEventListener('input', (e) => {
+      let value = e.target.value.replace(/[^0-9]/g, '');
+      if (value.length >= 3) {
+        value = value.slice(0, 2) + ':' + value.slice(2, 4);
+      }
+      e.target.value = value;
+    });
+  }
+  
+  // Inisialisasi
+  function init() {
+    currentInput = "";
+    isUnlocked = false;
+    remainingAttempts = MAX_ATTEMPTS;
+    isLocked = false;
+    isPanelVisible = false;
+    lockContainer.classList.remove('visible', 'unlock-glow', 'locked-glow', 'error-blink');
+    unlockOverlay.style.display = 'flex';
+    ensureDigitStructure();
+    
+    allKeys.forEach(btn => {
+      btn.classList.remove("disabled-key");
+      btn.disabled = false;
+    });
+  }
+  
+  
+  
+  init();
+</script>
+</body>
+</html>
