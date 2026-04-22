@@ -446,7 +446,7 @@
 /* Efek kursor saat hover timer */
 .timer-text {
   font-family: monospace;
-  font-size: 1.4rem;
+  font-size: 4.2rem;
   font-weight: bold;
   color: #00ff88;
   letter-spacing: 2px;
@@ -627,30 +627,47 @@ body:-webkit-full-screen {
   opacity: 1;
 }
 
-/* Indikator instruksi klik di mana saja */
-.fullscreen-hint {
+
+/* Tombol FULL di pojok */
+.fullscreen-btn {
   position: fixed;
-  bottom: 20px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  color: rgba(255,255,255,0.3);
-  font-size: 0.7rem;
-  z-index: 101;
-  pointer-events: none;
-  font-family: monospace;
+  top: 20px;
+  right: 20px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid #00ff88;
+  color: #00ff88;
+  font-size: 1.2rem;
+  font-weight: bold;
+  cursor: pointer;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(5px);
+  transition: 0.2s;
+}
+
+.fullscreen-btn:active {
+  transform: scale(0.9);
+  background: #00ff88;
+  color: #000;
 }
 
   </style>
 </head>
 <body>
 <!-- Tombol Buka lingkaran -->
+
+<!-- Tombol Fullscreen di pojok -->
+<button class="fullscreen-btn" id="fullscreenBtn">⛶</button>
+
 <div class="unlock-button-container" id="unlockOverlay">
   <button class="circle-btn" id="unlockBtn">BUKA</button>
 </div>
 
-<!-- Indikator klik di mana saja -->
-<div class="fullscreen-hint" id="fullscreenHint">✨ klik di mana saja untuk fullscreen ✨</div>
 
 <div class="lock-container" id="lockContainer">
   
@@ -730,50 +747,22 @@ body:-webkit-full-screen {
   const unlockBtn = document.getElementById("unlockBtn");
   const lockContainer = document.getElementById("lockContainer");
 
-    // Variabel untuk mencegah fullscreen berulang
-    let fullscreenTriggered = false;
+  // Tombol Fullscreen
+  const fullscreenBtn = document.getElementById('fullscreenBtn');
   
-  // Fungsi untuk mengaktifkan fullscreen (hanya sekali)
-  function enableFullscreenOnClick() {
-    if (fullscreenTriggered) return;
-    
-    const handleFullscreen = () => {
-      if (!fullscreenTriggered) {
-        fullscreenTriggered = true;
-        requestFullScreen(document.documentElement);
-        
-        // Sembunyikan hint setelah diklik
-        const hint = document.getElementById('fullscreenHint');
-        if (hint) hint.style.opacity = '0';
-        
-        // Hapus event listener setelah fullscreen aktif
-        document.removeEventListener('click', handleFullscreen);
-        document.removeEventListener('touchstart', handleFullscreen);
-      }
-    };
-    
-    // Tangkap klik di mana saja (termasuk tombol open)
-    document.addEventListener('click', handleFullscreen);
-    document.addEventListener('touchstart', handleFullscreen);
-    
-    // Hint berkedip sedikit
-    const hint = document.getElementById('fullscreenHint');
-    if (hint) {
-      hint.style.transition = 'opacity 0.5s';
+  if (fullscreenBtn) {
+    fullscreenBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      requestFullScreen(document.documentElement);
+      // Sembunyikan tombol FULL setelah diklik (opsional)
+      fullscreenBtn.style.opacity = '0.5';
       setTimeout(() => {
-        if (hint && !fullscreenTriggered) {
-          hint.style.opacity = '0.5';
-          setTimeout(() => {
-            if (hint && !fullscreenTriggered) hint.style.opacity = '1';
-          }, 500);
-        }
+        if (fullscreenBtn) fullscreenBtn.style.display = 'none';
       }, 1000);
-    }
+    });
   }
   
-  // Panggil fungsi untuk mengaktifkan deteksi klik
-  enableFullscreenOnClick();
-
+  
     // Fungsi untuk mengaktifkan fullscreen
   function requestFullScreen(element) {
     const elem = element || document.documentElement;
